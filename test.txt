@@ -1,0 +1,101 @@
+# InfraMinds: Complete Project Documentation
+
+## 1. Project Overview
+
+**InfraMinds** is an autonomous, AI-powered infrastructure architect designed to bridge the gap between human intent and production-grade cloud deployments. It allows users to design cloud systems using natural language or architectural sketches and transforms them into a verified, "Living Infrastructure Graph." 
+
+Unlike traditional "text-to-code" AI tools that blindly generate HashiCorp Configuration Language (HCL), InfraMinds behaves like a senior cloud architect. It separates understanding (intent) from execution (code), employing a multi-pass reasoning engine to validate, simulate, and self-heal the architecture before compiling it into Terraform code.
+
+### 1.1 Key Features
+
+*   **Multimodal Intent Parsing (Sketch-to-Code):** Upload a whiteboard sketch or describe the system in text. The system extracts spatial topology and converts it into a structured abstract graph.
+*   **The "Glass Box" Reasoning Engine:** InfraMinds provides a real-time cognitive trace. Users can see the exact decisions the AI is making (e.g., "Database cannot be exposed to the internet. Moving to a private subnet.").
+*   **Living Infrastructure Graph:** Instead of manipulating raw text, the system maintains a NetworkX dependency graph to model the state, relationships, and attributes of the infrastructure.
+*   **Blast Radius Simulation:** Interactive impact analysis allows users to delete a node in the UI and instantly see cascading failures across dependent downstream resources (the "Kill Chain").
+*   **Autonomous Self-Healing Loops:** Closed-loop reasoning occurs at multiple stages—graph validation, cloud expansion, and Terraform execution—to correct security violations and syntax errors autonomously.
+*   **5-Stage Terraform Testing Pipeline:** Guaranteed successful deployments through a rigorous pipeline involving LocalStack environment simulation and black-box verification scripts.
+
+---
+
+## 2. Technical Architecture
+
+InfraMinds enforces a strict unidirectional data flow: **Intent → Reasoning → Implementation → Execution**.
+
+### 2.1 Tech Stack
+
+*   **Frontend**: Next.js (React 19) styled with Tailwind CSS and Framer Motion. Visualizations are powered by `React Flow` with `dagre` for auto-layout.
+*   **Backend**: FastAPI (Python), serving streaming endpoints for real-time UI updates (ndjson).
+*   **AI Core**: Google Gemini 2.0-Flash via the Google GenAI SDK. 
+*   **Graph Engine**: `NetworkX` manages the directed acyclic graph representing dependencies and logical groupings.
+*   **Simulation & IaC**: LocalStack for local AWS simulation and Terraform (`tflocal`) for infrastructure provisioning.
+
+---
+
+## 3. The 4-Phase Generation Protocol
+
+InfraMinds evolves abstract concepts into concrete AWS primitives over four distinct phases.
+
+### Phase 1: Intent Generation (Multimodal)
+The system captures *what* the user wants without focusing on *how* it should be implemented in AWS primitives.
+*   **Process**: 
+    *   **Text Input**: Uses `get_intent_text_prompt` to map the request to generic semantic types (e.g., `compute_service`, `relational_database`).
+    *   **Image Input (Sketch)**: Uses `get_vision_prompt` where Gemini acts as an expert spatial analyzer, extracting the architecture topology directly from the image buffer.
+*   **Result**: An abstract `Intent Graph`.
+
+### Phase 2: Reasoning & Policy Enforcement
+This is where InfraMinds ensures the graph is **production-ready and correct**. The "Policy Engine" reviews the intent graph like a Cloud Architect.
+*   **Process**: It enforces three baseline architectural policies:
+    1.  **Isolation**: Databases and caches must not reside in public subnets.
+    2.  **Least Privilege**: Connectivity is restricted to only necessary routes.
+    3.  **Ingress Discipline**: Public compute nodes must utilize Load Balancers.
+*   **Ensuring Production-Readiness**: 
+    1.  **Semantic Integrity Checks**: The backend verifies no abstract nodes have been randomly dropped during the LLM transformation. It confirms that the semantic role (e.g., compute) remains consistent.
+    2.  **Self-Healing Mutation**: If a policy violation exists (e.g., a DB is connected directly to the internet), the LLM mutates the graph by removing the unsafe edge or tweaking attributes, then loops back to re-evaluate (up to 3 cycles).
+*   **Result**: A policy-compliant `Reasoned Graph`.
+
+### Phase 3: Cloud Expansion 
+The "Platform Engineer" agent maps the semantic nodes from Phase 2 to explicit **AWS Primitives**.
+*   **Process**: 
+    *   `compute_service` becomes `aws_instance`, `relational_database` becomes `aws_db_instance`.
+    *   **Materialization**: The agent automatically injects implicit dependencies required for a valid cloud setup—VPCs, Subnets, Internet Gateways (IGWs), and Route Tables.
+    *   **Monotonicity Check**: Validates that all semantic nodes from Phase 2 successfully arrived in Phase 3 without hallucinated leftovers.
+*   **Result**: The complete `Implementation Graph` (The "Living State").
+
+### Phase 4: Execution & Cost Optimization
+*   **Process**: The `CostEstimator` extracts properties from the implementation graph (e.g., `t2.micro`, `gp3` volumes) and queries the LLM acting as an AWS Pricing Expert to generate an itemized monthly cost breakdown. After approval, the infrastructure moves to the Pipeline.
+
+---
+
+## 4. The 5-Stage Testing Pipeline for Terraform
+
+InfraMinds does not assume the generated Terraform HCL is perfect. It passes the code through a relentless 5-stage pipeline (`backend/pipeline.py`) running against LocalStack.
+
+1.  **Setup & Clean**: The workspace is sterilized. Old state files, `.terraform.lock.hcl`, and `.terraform/` directories are securely purged to guarantee a clean slate and prevent version conflicts. `tflocal init` is run.
+2.  **Stage 1 - Validate (Static Analysis)**: Runs `terraform validate` combined with regex-based **Static Policy Checks** (e.g., checking for forbidden inline `ingress`/`egress` rules inside `aws_security_group`, forcing the use of `aws_security_group_rule`).
+3.  **Stage 2 - Plan**: Runs `tflocal plan`. This simulates the generation graph to ensure the provider can realistically build the requested resources.
+4.  **Stage 3 - Apply**: Runs `tflocal apply -auto-approve`, executing the creation of the mocked AWS resources within the LocalStack container.
+5.  **Stage 4 - Verify (Black Box Testing)**: Runs a custom Python verification script (`test_infra.py`) generated by the AI alongside the HCL code. This script uses `boto3` to assert the actual runtime state of the deployed infrastructure (e.g., "Does the VPC exist?", "Is port 80 genuinely open?", "Can we establish an HTTP 200 connection?"). If the script fails, the entire pipeline is marked as failed.
+
+---
+
+## 5. Autonomous Self-Healing Loops
+
+InfraMinds doesn't just crash on error; it fixes itself through three distinct autonomous loops.
+
+1.  **Phase 2: Graph Policy Loop (Conceptual Healing)**
+    *   **Trigger**: A structural policy violation detected in the graph (e.g., DB exposed via an edge).
+    *   **Action**: The Agent alters the graph nodes/edges and runs the validation loop again.
+2.  **Phase 3: Architecture Expansion Loop (Materialization Healing)**
+    *   **Trigger**: The generated AWS infrastructure graph drops required nodes or leaves abstract un-mapped nodes behind.
+    *   **Action**: Automatically retries the expansion prompt, alerting the user to API rate limits (HTTP 429/503) and handling backoffs seamlessly.
+3.  **Execution: Terraform Pipeline Loop (Syntax & Logic Healing)**
+    *   **Trigger**: Terraform `validate` or `apply` stages fail.
+    *   **Action**: The Agent captures `stderr` and uses "X-Ray Vision" to diagnose the error. It outputs a 3-part structured response: Error Analysis, Fix Strategy, and the newly patched HCL block. The pipeline writes the patched file and retries the failed stage (up to 3 times).
+
+---
+
+## 6. Real-time Blast Radius Simulation
+
+InfraMinds includes a "Time Travel" utility to measure the impact of destroying a resource.
+*   **Implementation**: When a target node is selected in the UI, the FastAPI backend traverses the NetworkX dependency graph. It calculates the full chain of descendants and ancestors.
+*   **Explainability**: The affected nodes are passed back to the Gemini LLM, which provides context (e.g., "Deleting the NAT Gateway will cut off internet access to Private Subnets A and B"). The frontend highlights these nodes with an orange "Kill Chain" glow.

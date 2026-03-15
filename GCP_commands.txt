@@ -1,0 +1,15 @@
+# 1. Log in to your Google Account
+gcloud auth login
+
+# 2. Set your Project ID (Replace with yours)
+gcloud config set project [YOUR_PROJECT_ID]
+
+# 3. Authenticate for Application Default Credentials (ADC)
+# This is CRITICAL for the Python SDKs to work locally
+gcloud auth application-default login
+
+4. gcloud services enable \
+    aiplatform.googleapis.com \
+    discoveryengine.googleapis.com \
+    storage.googleapis.com \
+    cloudbuild.googleapis.com
